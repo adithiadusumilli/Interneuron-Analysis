@@ -622,34 +622,26 @@ for s = 1:nSess
 
     if ~isnan(peakLags(s))
 
-        actualLines(end+1,1) = ...
-            xline(peakLags(s), '-', ...
-            'Color', co(s,:), ...
-            'LineWidth', 1.5);
+        actualLines(end+1,1) = xline(peakLags(s), '-', 'Color', co(s,:), 'LineWidth', 1.5);
     end
 end
 
 xlim(commonXLim);
 
-title( ...
-    'All animals: peak lags vs. permutation distribution', ...
-    'FontSize', titleFont);
+title('All animals: peak lags vs. permutation distribution', 'FontSize', titleFont);
 
 box off;
 
-set(gca, ...
-    'FontSize', tickFont, ...
+set(gca, 'FontSize', tickFont, ...
     'LineWidth', axesLineWidth, ...
     'TickDir', 'out', ...
     'TickLength', [0.025 0.025], ...
     'XColor', 'k', ...
     'YColor', 'k');
 
-legHandles = ...
-    [hHist h2_5 h97_5 actualLines(:)'];
+legHandles = [hHist h2_5 h97_5 actualLines(:)'];
 
-legEntries = { ...
-    'Permuted peak lags', ...
+legEntries = {'Permuted peak lags', ...
     '2.5% permutation control lag', ...
     '97.5% permutation control lag'};
 
@@ -662,18 +654,180 @@ for s = 1:nSess
     end
 end
 
-legend( ...
-    legHandles, ...
-    legEntries, ...
+legend(legHandles, legEntries, ...
     'Location', 'best', ...
     'Box', 'off', ...
     'FontSize', legendFont);
 
 % Export as vector PDF
-exportgraphics(fig4, ...
-    fullfile(saveDir, ...
+exportgraphics(fig4, fullfile(saveDir, ...
     'paper_combined_permutation_distribution.pdf'), ...
     'ContentType', 'vector', ...
     'BackgroundColor', 'white');
+
+%% ============================
+%  D020 cross-correlation
+% ============================
+
+d020Idx = find(strcmpi(animalLabels, "D020"), 1);
+
+if ~isempty(d020Idx)
+
+    sessD020 = xcorrResults.sessions(d020Idx);
+
+    fig5 = figure('Name', 'D020: M1 lag vs. correlation', 'Color', 'w', 'Position', [100 100 500 650]);
+
+    hold on;
+
+    hOrig = plot(sessD020.lagsSec, sessD020.xc, 'Color', origColor, 'LineWidth', 2);
+
+    hPeak = xline(sessD020.peakLag, '-', 'Color', peakLagColor, 'LineWidth', 1.5);
+
+    hCorr25 = yline(sessD020.corrCI(1), '--', 'Color', corrCIColor, 'LineWidth', 1);
+
+    hCorr97 = yline(sessD020.corrCI(2), '--', 'Color', corrCIColor, 'LineWidth', 1);
+
+    hPerm25 = xline(lagCIAll(d020Idx,1), '--', 'Color', permBoundColor, 'LineWidth', 1.5);
+
+    hPerm97 = xline(lagCIAll(d020Idx,2), '--', 'Color', permBoundColor, 'LineWidth', 1.5);
+
+    xlim(commonCorrXLim);
+    ylim(commonCorrYLim);
+
+    xlabel('Lag (seconds)', 'FontSize', labelFont);
+
+    ylabel('Correlation', 'FontSize', labelFont);
+
+    title('D020', 'FontSize', titleFont);
+
+    box off;
+    grid off;
+
+    set(gca, 'FontSize', tickFont, ...
+        'LineWidth', axesLineWidth, ...
+        'TickDir', 'out', ...
+        'TickLength', [0.025 0.025], ...
+        'XColor', 'k', ...
+        'YColor', 'k');
+
+    legend([hOrig hCorr25 hCorr97 hPeak hPerm25 hPerm97], ...
+        {'Real cross-correlation', ...
+         '2.5% shift control correlation', ...
+         '97.5% shift control correlation', ...
+         'Actual peak lag', ...
+         '2.5% permutation peak-lag bound', ...
+         '97.5% permutation peak-lag bound'}, ...
+        'Location', 'southoutside', ...
+        'Orientation', 'vertical', ...
+        'FontSize', legendFont, ...
+        'Box', 'off');
+
+    % Export as vector PDF
+    exportgraphics(fig5, fullfile(saveDir, ...
+        'paper_cross_correlation_D020.pdf'), ...
+        'ContentType', 'vector', ...
+        'BackgroundColor', 'white');
+
+else
+
+    warning('D020 was not found in animalLabels.');
+
+end
+
+
+%% ============================
+%  all-animal cross-correlation summary
+% ============================
+
+fig6 = figure('Name', 'All animals: M1 lag vs. correlation', 'Color', 'w', 'Position', [100 100 650 650]);
+
+hold on;
+
+individualColor = [0.7 0.7 0.7];
+meanColor = [0 0 0];
+
+% Find the first valid session for the common lag vector
+summaryLags = [];
+
+for s = 1:nSess
+
+    sess = xcorrResults.sessions(s);
+
+    if ~isempty(sess.xc) && ~isempty(sess.lagsSec)
+
+        summaryLags = sess.lagsSec(:);
+        break;
+
+    end
+end
+
+% One column per animal
+allAnimalCorrs = nan(numel(summaryLags), nSess);
+
+hIndividual = gobjects(0,1);
+
+for s = 1:nSess
+
+    sess = xcorrResults.sessions(s);
+
+    if isempty(sess.xc) || isempty(sess.lagsSec)
+        continue;
+    end
+
+    % Plot individual animal in gray
+    hIndividual(end+1,1) = plot(sess.lagsSec, sess.xc, 'Color', individualColor, 'LineWidth', 1.5);
+
+    % Store correlations on the common lag vector
+    if isequal(sess.lagsSec(:), summaryLags)
+
+        allAnimalCorrs(:,s) = sess.xc(:);
+
+    else
+
+        % Interpolate only if lag vectors differ
+        allAnimalCorrs(:,s) = interp1(sess.lagsSec(:), sess.xc(:), summaryLags, 'linear', NaN);
+
+    end
+end
+
+% Calculate equally weighted mean across animals
+meanAnimalCorr = mean(allAnimalCorrs, 2, 'omitnan');
+
+% Plot mean cross-correlation in black
+hMean = plot(summaryLags, meanAnimalCorr, 'Color', meanColor, 'LineWidth', 2.5);
+
+xlim(commonCorrXLim);
+ylim(commonCorrYLim);
+
+xlabel('Lag (seconds)', 'FontSize', labelFont);
+
+ylabel('Correlation', 'FontSize', labelFont);
+
+title('All animals: M1 lag vs. correlation', 'FontSize', titleFont);
+
+box off;
+grid off;
+
+set(gca, 'FontSize', tickFont, ...
+    'LineWidth', axesLineWidth, ...
+    'TickDir', 'out', ...
+    'TickLength', [0.025 0.025], ...
+    'XColor', 'k', ...
+    'YColor', 'k');
+
+if ~isempty(hIndividual)
+
+    legend([hIndividual(1) hMean], ...
+        {'Individual animals', ...
+         'Mean across animals'}, ...
+        'Location', 'southoutside', ...
+        'Orientation', 'horizontal', ...
+        'FontSize', legendFont, ...
+        'Box', 'off');
+
+end
+
+% Export as vector PDF
+exportgraphics(fig6, fullfile(saveDir, 'paper_cross_correlation_all_animals_mean.pdf'), 'ContentType', 'vector', 'BackgroundColor', 'white');
 
 end
