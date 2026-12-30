@@ -889,4 +889,259 @@ exportgraphics( ...
 
 fprintf('\nVector PDFs saved to:\n%s\n', saveDir);
 
+%% =========================================================
+%  NEW FIGURE B: all-animal cross-correlation per behavior
+% ==========================================================
+
+figB = figure('Name', 'All animals: M1 lag vs. correlation by behavior', 'Color', 'w', 'Position', [100 100 1500 650]);
+
+tile_layB = tiledlayout(2, 5, 'TileSpacing', 'compact', 'Padding', 'compact');
+
+title(tile_layB, 'All animals: M1 lag vs. correlation by behavior', 'FontSize', titleFont, 'FontWeight', 'bold');
+
+individualColor = [0.7 0.7 0.7];
+meanColor = [0 0 0];
+
+% Common axis limits across all animals and behaviors
+commonXLimsB = [min(lagXLimBySess(:,1)) max(lagXLimBySess(:,2))];
+
+commonYLimsB = [min(corrYLimBySess(:,1)) max(corrYLimBySess(:,2))];
+
+legendSetB = false;
+
+for k = 1:numel(behNums)
+
+    b = behNums(k);
+
+    axB = nexttile(tile_layB, k);
+    hold(axB, 'on');
+
+    % Find first valid lag vector for this behavior
+    summaryLagsB = [];
+
+    for s = 1:nSess
+
+        thisBeh = R.sessions(s).beh(b + 1);
+
+        if isempty(thisBeh) || ~isfield(thisBeh, 'timeIdx') || ...
+                isempty(thisBeh.timeIdx) || ...
+                ~isfield(thisBeh, 'xc') || ...
+                isempty(thisBeh.xc) || ...
+                ~isfield(thisBeh, 'lagsSec') || ...
+                isempty(thisBeh.lagsSec)
+
+            continue;
+        end
+
+        summaryLagsB = thisBeh.lagsSec(:);
+        break;
+
+    end
+
+    if isempty(summaryLagsB)
+
+        title(behNamesPretty{k}, 'FontSize', panelTitleFont);
+
+        axis off;
+        continue;
+
+    end
+
+    % One column per animal
+    allAnimalCorrsB = nan(numel(summaryLagsB), nSess);
+
+    hIndividualB = gobjects(0,1);
+
+    for s = 1:nSess
+
+        thisBeh = R.sessions(s).beh(b + 1);
+
+        if isempty(thisBeh) || ...
+                ~isfield(thisBeh, 'timeIdx') || ...
+                isempty(thisBeh.timeIdx) || ...
+                ~isfield(thisBeh, 'xc') || ...
+                isempty(thisBeh.xc) || ...
+                ~isfield(thisBeh, 'lagsSec') || ...
+                isempty(thisBeh.lagsSec)
+
+            continue;
+        end
+
+        % Individual animal cross-correlation in gray
+        hIndividualB(end+1,1) = plot(thisBeh.lagsSec, thisBeh.xc, 'Color', individualColor, 'LineWidth', 1.5);
+
+        % Store cross-correlations on common lag vector
+        if isequal(thisBeh.lagsSec(:), summaryLagsB)
+
+            allAnimalCorrsB(:,s) = thisBeh.xc(:);
+
+        else
+
+            % Interpolate only if lag vectors differ
+            allAnimalCorrsB(:,s) = interp1( ...
+                thisBeh.lagsSec(:), ...
+                thisBeh.xc(:), ...
+                summaryLagsB, ...
+                'linear', NaN);
+
+        end
+
+    end
+
+    % Equally weighted mean across animals
+    meanAnimalCorrB = mean(allAnimalCorrsB, 2, 'omitnan');
+
+    % Mean cross-correlation in black
+    hMeanB = plot(summaryLagsB, meanAnimalCorrB, 'Color', meanColor, 'LineWidth', 2.5);
+
+    xlim(commonXLimsB);
+    ylim(commonYLimsB);
+
+    xlabel('Lag (seconds)', 'FontSize', labelFont);
+
+    ylabel('Correlation', 'FontSize', labelFont);
+
+    title(behNamesPretty{k}, FontSize', panelTitleFont);
+
+    box off;
+    grid off;
+
+    set(gca, 'FontSize', tickFont, 'LineWidth', axesLineWidth, 'TickDir', 'out', 'TickLength', [0.025 0.025], 'XColor', 'k', 'YColor', 'k');
+
+    if ~legendSetB && ~isempty(hIndividualB)
+
+        legendHandlesB = [ ...
+            hIndividualB(1) hMeanB];
+
+        legendSetB = true;
+
+    end
+
+end
+
+% Shared legend
+if legendSetB
+
+    lgdB = legend(legendHandlesB, {'Individual animals', 'Mean across animals'}, 'Orientation', 'horizontal');
+
+    lgdB.Layout.Tile = 'south';
+    lgdB.FontSize = legendFont;
+    lgdB.Box = 'off';
+
+end
+
+% Export as vector PDF
+exportgraphics(figB, fullfile(saveDir, 'all_animals_mean_lag_vs_correlation_by_behavior.pdf'), 'ContentType', 'vector', 'BackgroundColor', 'white');
+
+
+%% =========================================================
+%  NEW FIGURE C: consolidated peak-lag summary by behavior
+% ==========================================================
+
+figC = figure('Name', 'Actual peak lags vs. permutation control range by behavior', 'Color', 'w', 'Position', [100 100 1500 650]);
+
+hold on;
+
+% Spacing parameters
+withinGroupSpacing = 0.65;
+betweenGroupSpacing = 1.5;
+dotLineOffset = 0.08;
+
+nBeh = numel(behNums);
+
+groupCenters = nan(1, nBeh);
+
+currentX = 1;
+
+for k = 1:nBeh
+
+    % Preserve existing significant peak correlation criterion
+    sigSess = find(isPeakCorrSigMat(:,k));
+    nSig = numel(sigSess);
+
+    % Reserve at least one position for each behavior
+    nPositions = max(nSig, 1);
+
+    % Closely spaced animal positions within this behavior
+    xPositions = currentX + (0:nPositions-1) * withinGroupSpacing;
+
+    % Center behavior label underneath group
+    groupCenters(k) = mean(xPositions);
+
+    for j = 1:nSig
+
+        s = sigSess(j);
+
+        xPlot = xPositions(j);
+
+        % Permutation control range
+        if ~isnan(lagCIMatLo(s,k)) && ~isnan(lagCIMatHi(s,k))
+
+            % Slight offset from actual peak-lag dot
+            xci = xPlot + dotLineOffset;
+
+            line([xci xci], [lagCIMatLo(s,k) lagCIMatHi(s,k)], 'Color', [0.6 0.6 0.6], 'LineWidth', 2);
+
+        end
+
+        % Actual peak lag
+        if ~isnan(actualLagMat(s,k))
+
+            plot(xPlot, actualLagMat(s,k), 'ko', 'MarkerFaceColor', 'k', 'MarkerSize', 7);
+
+        end
+
+    end
+
+    % Leave larger gap before next behavior
+    currentX = xPositions(end) + betweenGroupSpacing;
+
+end
+
+% Zero-lag reference line
+yline(0, 'k:');
+
+% Same y-limits as original summary dot plot
+ylim(summaryYLim);
+
+xlim([0.5 currentX - betweenGroupSpacing + 0.5]);
+
+% One x-axis label per behavior
+xticks(groupCenters);
+xticklabels(behNamesPretty);
+
+xlabel('Behavior', 'FontSize', labelFont);
+
+ylabel('Peak lag (s)', 'FontSize', labelFont);
+
+title('Actual peak lags vs. permutation control range by behavior', ...
+    'FontSize', titleFont, ...
+    'FontWeight', 'bold');
+
+box off;
+grid off;
+
+set(gca, 'FontSize', tickFont, ...
+    'LineWidth', axesLineWidth, ...
+    'TickDir', 'out', ...
+    'TickLength', [0.025 0.025], ...
+    'XColor', 'k', ...
+    'YColor', 'k');
+
+% Legend handles
+hActualC = plot(nan, nan, 'ko', 'MarkerFaceColor', 'k', 'MarkerSize', 7);
+
+hNullC = line([nan nan], [nan nan], 'Color', [0.6 0.6 0.6], 'LineWidth', 2);
+
+legend([hActualC hNullC], ...
+    {'Actual peak lag', ...
+     'Permutation control range'}, ...
+    'Location', 'southoutside', ...
+    'Orientation', 'horizontal', ...
+    'FontSize', legendFont, ...
+    'Box', 'off');
+
+% Export as vector PDF 
+exportgraphics(figC, fullfile(saveDir, 'actual_peak_lags_vs_permutation_control_range_grouped.pdf'), 'ContentType', 'vector', 'BackgroundColor', 'white');
+
 end
