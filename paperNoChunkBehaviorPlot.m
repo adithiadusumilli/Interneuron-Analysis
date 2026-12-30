@@ -1001,7 +1001,7 @@ for k = 1:numel(behNums)
 
     ylabel('Correlation', 'FontSize', labelFont);
 
-    title(behNamesPretty{k}, FontSize', panelTitleFont);
+    title(behNamesPretty{k}, 'FontSize', panelTitleFont);
 
     box off;
     grid off;
