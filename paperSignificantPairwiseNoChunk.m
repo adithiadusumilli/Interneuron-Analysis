@@ -1738,12 +1738,15 @@ end
 
 function formatNewAxes(ax,fontSize,axesLineWidth,tickLength)
 
-set(ax, 'FontSize',fontSize, 'LineWidth',axesLineWidth, 'TickDir','out', 'TickLength',tickLength, 'XColor','k', 'YColor','k');
+set(ax, ...
+    'FontSize',fontSize, ...
+    'LineWidth',axesLineWidth, ...
+    'TickDir','out', ...
+    'TickLength',tickLength, ...
+    'XColor','k', ...
+    'YColor','k');
 
 grid(ax,'off');
 box(ax,'off');
-
-end
-
 
 end
