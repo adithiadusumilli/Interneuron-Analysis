@@ -186,6 +186,18 @@ function paperCortexEMGandNeuralAveragesWithTransitions(dataFile, channelsToUse,
 
     savePaperFigure(gcf,'cortex_neural_aligned_to_emg_transitions');
 
+    % ---------------- figure 1 NEW: without SEM shading ----------------
+
+    fig1NoShade = copyobj(gcf,groot);
+
+    set(fig1NoShade, ...
+        'Name','Cortex Neural Activity Aligned to EMG Transition Events NEW No Shading', ...
+        'Visible','on');
+
+    removeSEMShading(fig1NoShade);
+
+    savePaperFigure(fig1NoShade, 'cortex_neural_aligned_to_emg_transitions_NEW_no_shading');
+
     % ---------------- 6. load full-session emg and cortex firing rates ----------------
     E = load(fullfile(baseDir, 'EMG1ms.mat'));
     if isfield(E, 'downsampEMG')
@@ -387,6 +399,17 @@ function paperCortexEMGandNeuralAveragesWithTransitions(dataFile, channelsToUse,
     axEMG.TickDir = 'out';
     box off
     savePaperFigure(gcf,'cortex_neural_and_mean_emg_aligned');
+
+    % ---------------- figure 3 NEW: without SEM shading ----------------
+
+    fig3NoShade = copyobj(gcf,groot);
+
+    set(fig3NoShade, 'Name','M1 Neural Activity with EMG Subplot NEW No Shading', 'Visible','on');
+
+    removeSEMShading(fig3NoShade);
+
+    savePaperFigure(fig3NoShade, 'cortex_neural_and_mean_emg_aligned_NEW_no_shading');
+    
     fprintf('All paper-formatted plots saved in: %s\n',saveDir);
 
     % ---- shared paper axes style and automatic vector + editable exports ----
@@ -408,4 +431,47 @@ function paperCortexEMGandNeuralAveragesWithTransitions(dataFile, channelsToUse,
         savefig(figHandle,fullfile(saveDir,[stem '.fig']));
         fprintf('Saved %s\n',fullfile(saveDir,[stem '.pdf']));
     end
+
+    function removeSEMShading(figHandle)
+
+    axs = findall(figHandle,'Type','axes');
+
+    for ia = 1:numel(axs)
+
+        % Preserve original axis limits.
+        originalXLim = axs(ia).XLim;
+
+        for iy = 1:numel(axs(ia).YAxis)
+            axs(ia).YAxis(iy).LimitsMode = 'manual';
+        end
+
+        % Remove shaded SEM patches.
+        patches = findall(axs(ia),'Type','patch');
+        delete(patches);
+
+        % Remove shadedErrorBar boundary lines.
+        edgeLines = findall(axs(ia), ...
+            'Type','line','Tag','shadedErrorBar_edge');
+
+        delete(edgeLines);
+
+        axs(ia).XLim = originalXLim;
+
+    end
+
+    % Update legends to reflect removal of SEM shading.
+    legends = findall(figHandle,'Type','legend');
+
+    for il = 1:numel(legends)
+
+        labels = string(legends(il).String);
+
+        labels = erase(labels," ± SEM");
+        labels = erase(labels," \pm SEM");
+
+        legends(il).String = cellstr(labels);
+
+    end
+
+end
 end
